@@ -163,6 +163,27 @@ bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO 
   Install/Update/Status/Uninstall-Pfade mit gemockter PVE-/Docker-Umgebung).
 - Mobile-/UI-Check: `BASE_URL=http://<CT-IP>:8081 python3 harness/ui_check.py`
   (Playwright, 320–430 px, kein horizontales Scrollen, Inputs ≥ 16 px).
-- Live-Test auf Proxmox VE: siehe unten (wird nach dem Lauf ergänzt).
+- Live-Test auf Proxmox VE: siehe Nachweis unten.
 
-_Live-Test-Nachweis folgt nach dem Lauf auf ProxSmartHome._
+## Live-Test-Nachweis (2026-12-21)
+
+Getestet auf **ProxSmartHome** (Proxmox VE `9.1.1`, Kernel `6.17.2-2-pve`,
+Host `10.120.1.11`) mit dem **veröffentlichten Einzeiler** vom Stand `a7e98ad`
+(Raw-URL HTTP 200, Installer-sha256
+`1bd82b0286cfbdbb611924fa900e7442ef5ecb6e5844457b469609dd0c23fe8a`):
+
+| Schritt | Ergebnis |
+|---|---|
+| Frischinstallation (`--force`) über Raw-URL | Exit 0; CT `200` (`markaspot`), Template `debian-13-standard_13.6-1_amd64.tar.zst`, 2 vCPU / 4096 MB / 2048 MB Swap / 12 GB (`local`), IP `10.120.1.150`; Log: `✔ Admin-Passwort gesetzt und geprüft (pw-ok)`, `✔ JSON:API-Ressourcen nachgezogen: imported=1 node--page`, `✔ JURISDICTION_ID=1`, `✔ Service markaspot läuft`, `Compose-Services laufen (db, drupal, nginx, ui)`, UI `:8081` und Backend `:8080` HTTP 200, `services.json` liefert Kategorien, `/user/login` erreichbar |
+| Admin-Login (Playwright/Chromium) | `http://10.120.1.150:8080/user/login` → eingeloggt, `/user/1?check_logged_in=1`, Titel `admin \| Drupal`, Admin-Toolbar sichtbar |
+| Mobil-/UI-Check (`harness/ui_check.py`) | 0 Probleme gegen `http://10.120.1.150:8081`; Home + `/report` bei 320/360/375/390/414/430 px, Titel `Köln`, kein horizontales Scrollen, Inputs ≥ 16 px, keine Page-Errors |
+| Reboot (`pct reboot 200`) | `onboot: 1`; `systemctl is-active markaspot` = `active`; alle 4 Compose-Services `Up`/`healthy`; IP unverändert `10.120.1.150`; `.env`-sha256 unverändert (`b05db608…2616`); Backend `/nginx-health` und UI HTTP 200 |
+| Update über denselben Einzeiler (`-- --update`) | Exit 0; `✔ Drupal ist bereits installiert (bootstrap: Successful)` (kein Reinstall); `✔ Update abgeschlossen – Daten (MariaDB-Volume, Drupal-Dateien) blieben erhalten`; `.env`-sha256 unverändert; 4 `node--page`-Seiten weiter vorhanden; UI/Backend/API HTTP 200 |
+| Status über denselben Einzeiler (`--status`) | Exit 0; Service aktiv, Stack `db/drupal/nginx/ui running`, UI/Backend/`services.json` HTTP 200 |
+
+Hinweis zur Testumgebung: Der Host lief während des Tests unter hoher Last
+(Load ~20–25, viel I/O-Wait). Dadurch dauerten erste Kaltaufrufe von UI/API
+teils 10–30 s; nach dem Warm-up antworteten die Endpunkte in ~0,1–2 s. Die
+Wartezeiten von Installer und Tests sind darauf ausgelegt. Die Warnung
+`GeoReport-API mit API-Key lieferte keine Meldungen` ist bei einer frischen
+Installation erwartbar (0 Seed-Meldungen, siehe oben).
