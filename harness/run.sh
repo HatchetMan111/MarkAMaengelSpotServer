@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  🧪 MarkASpot-Proxmox – Mock-Harness
+#  🧪 MarkAMaengelSpotServer (Mark-a-Spot) – Mock-Harness
 #  Testet install/markaspot.sh End-to-End gegen gemockte Proxmox-/Docker-Umgebung:
 #   - `unshare -rm` mappt den Harness-User auf root (EUID-Prüfung des Scripts)
 #   - pct/pveam/pvesm/curl/wget/uname/ip/hostname/getent/apt-get/systemctl/docker
@@ -661,7 +661,7 @@ UNIT_PATH="$MK/etc/systemd/system/markaspot.service"
 SYNC_PATH="$MK/opt/markaspot/sync-env-ip.sh"
 
 echo "════════════════════════════════════════════════════════════"
-echo " 🧪 MarkASpot-Proxmox Harness – $(date +%H:%M:%S)"
+echo " 🧪 MarkAMaengelSpotServer (Mark-a-Spot) Harness – $(date +%H:%M:%S)"
 echo "════════════════════════════════════════════════════════════"
 
 # ── 0. Innere Syntax-Checks ────────────────────────────────────────────────

@@ -18,7 +18,7 @@ des Upstream-Repos – plus `mariadb:11` und `markaspot/markaspot-ui-base:v2.0.1
 ## Installation (Einzeiler, auf dem Proxmox-Host als root)
 
 ```bash
-bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO - https://raw.githubusercontent.com/HatchetMan111/MarkASpot-Proxmox/main/install/markaspot.sh)"
+bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO - https://raw.githubusercontent.com/HatchetMan111/MarkAMaengelSpotServer/main/install/markaspot.sh)"
 ```
 
 Das Script:
@@ -82,7 +82,7 @@ aber `drush site:install` mit allen Contrib-Modulen dauert einige Minuten.
 ## Update / Status / Deinstall
 
 ```bash
-bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO - https://raw.githubusercontent.com/HatchetMan111/MarkASpot-Proxmox/main/install/markaspot.sh)" -- --update
+bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO - https://raw.githubusercontent.com/HatchetMan111/MarkAMaengelSpotServer/main/install/markaspot.sh)" -- --update
 ... " --status
 ... " --uninstall          # fragt nach; nicht-interaktiv zusätzlich --yes
 ```
@@ -130,8 +130,8 @@ bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO 
 ## Sicherheitshinweis
 
 - Vorher Backup/Snapshot der bestehenden CTs/VMs bzw. PVE-Konfiguration.
-- Der Container ist **unprivileged**; nur die Ports 8080 (UI) und 8081
-  (Backend/API) sind im LAN erreichbar, MariaDB bleibt im internen Docker-Netz.
+- Der Container ist **unprivileged**; nur die Ports 8080 (Backend/API) und
+  8081 (UI) sind im LAN erreichbar, MariaDB bleibt im internen Docker-Netz.
 - Generierte Passwörter stehen in `/opt/markaspot/.env` (chmod 600, root) –
   Admin-Passwort nach dem ersten Login ändern, Root-PW nur bei Bedarf nutzen.
 - Keine pauschale Freigabe ins Internet; für öffentliche Bürger-Nutzung HTTPS,
@@ -161,7 +161,7 @@ bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO 
 
 - Mock-Harness: `bash harness/run.sh` (Argumente, Storage-/Template-Wahl,
   Install/Update/Status/Uninstall-Pfade mit gemockter PVE-/Docker-Umgebung).
-- Mobile-/UI-Check: `BASE_URL=http://<CT-IP>:8080 python3 harness/ui_check.py`
+- Mobile-/UI-Check: `BASE_URL=http://<CT-IP>:8081 python3 harness/ui_check.py`
   (Playwright, 320–430 px, kein horizontales Scrollen, Inputs ≥ 16 px).
 - Live-Test auf Proxmox VE: siehe unten (wird nach dem Lauf ergänzt).
 

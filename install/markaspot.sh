@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 #  📍 Mark-a-Spot – One-Click-Installer (Proxmox VE)
-#  https://github.com/HatchetMan111/MarkASpot-Proxmox
+#  https://github.com/HatchetMan111/MarkAMaengelSpotServer
 #
 #  Erstellt einen unprivilegierten LXC-Container und installiert darin
 #  Mark-a-Spot (https://github.com/civicpatches/mark-a-spot): die
@@ -23,7 +23,7 @@
 #    8081 = Bürger-UI (Nuxt, PWA)      – der Link für Bürger
 #
 #  Installation (auf dem Proxmox-Host als root):
-#    bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO - https://raw.githubusercontent.com/HatchetMan111/MarkASpot-Proxmox/main/install/markaspot.sh)"
+#    bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO - https://raw.githubusercontent.com/HatchetMan111/MarkAMaengelSpotServer/main/install/markaspot.sh)"
 #
 #  Mit Optionen (direkt hinter dem schließenden Anführungszeichen):
 #    ... " --id 210 --memory 6144 --port 8081 --backend-port 8080
@@ -97,7 +97,7 @@ ASSUME_YES=false
 TMP_DIR=""
 LOG_FILE="/tmp/${APP_SLUG}-installer-$(date +%Y%m%d-%H%M%S).log"
 # shellcheck disable=SC2016  # Absicht: Literal, das zum Ausgeben gedacht ist
-ONE_LINER='bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO - https://raw.githubusercontent.com/HatchetMan111/MarkASpot-Proxmox/main/install/markaspot.sh)"'
+ONE_LINER='bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO - https://raw.githubusercontent.com/HatchetMan111/MarkAMaengelSpotServer/main/install/markaspot.sh)"'
 
 # ── Farben & Logging ───────────────────────────────────────────────────────
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'
@@ -400,10 +400,10 @@ parse_args() {
 
     # ── Validierung (Werte landen teils in .env / Compose-Config) ──────────
     if ! [[ "$UI_PORT" =~ ^[0-9]+$ ]] || [[ "$UI_PORT" -lt 1 || "$UI_PORT" -gt 65535 ]]; then
-        die "Ungültiger Port: '$UI_PORT' (1–65535 erwartet, z. B. --port 8080)"
+        die "Ungültiger Port: '$UI_PORT' (1–65535 erwartet, z. B. --port 8081)"
     fi
     if ! [[ "$BACKEND_PORT" =~ ^[0-9]+$ ]] || [[ "$BACKEND_PORT" -lt 1 || "$BACKEND_PORT" -gt 65535 ]]; then
-        die "Ungültiger Backend-Port: '$BACKEND_PORT' (1–65535 erwartet, z. B. --backend-port 8081)"
+        die "Ungültiger Backend-Port: '$BACKEND_PORT' (1–65535 erwartet, z. B. --backend-port 8080)"
     fi
     if [[ "$UI_PORT" == "$BACKEND_PORT" ]]; then
         die "UI-Port und Backend-Port dürfen nicht gleich sein (beide $UI_PORT)."
@@ -444,7 +444,7 @@ print_help() {
     cat <<'EOF'
 📍 Mark-a-Spot – Proxmox-Installer (Open311-Bürger-Meldeplattform, Drupal 11 + Nuxt)
 
-Installation:   bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO - https://raw.githubusercontent.com/HatchetMan111/MarkASpot-Proxmox/main/install/markaspot.sh)"
+Installation:   bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO - https://raw.githubusercontent.com/HatchetMan111/MarkAMaengelSpotServer/main/install/markaspot.sh)"
 
 Optionen (hinter dem schließenden Anführungszeichen anhängen, z. B. ... " --id 210):
   --id ID            Container-ID (Default: nächste freie ab 200)
