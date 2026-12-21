@@ -621,6 +621,13 @@ run_installer_bash_c() {
         bash -c "$(cat "$SCRIPT")" "--status" > "$CUR_DIR/out.log" 2>&1 )
     echo $?
 }
+run_installer_bash_c_dashdash() {
+    # `bash -c "$(wget ...)" -- --status`: bash vergibt $0="--" und $1="--status"
+    ( unshare -rm env -i PATH="$HOSTBIN:/usr/sbin:/usr/bin:/sbin:/bin" \
+        HARNESS_STATE="$HS" HOME=/root TERM=dumb LANG=C.UTF-8 \
+        bash -c "$(cat "$SCRIPT")" "--" "--status" > "$CUR_DIR/out.log" 2>&1 )
+    echo $?
+}
 seed_ct() {
     reset_state
     echo "200 running markaspot" > "$HS/ct_list"
@@ -716,6 +723,12 @@ assert_out "Ungültige CT-ID"
 t "\$0-Fallback (bash -c-Muster: Option als \$0)"
 seed_ct
 ec=$(run_installer_bash_c); assert_exit 0 "$ec"
+assert_out "Status Mark-a-Spot"
+assert_out "Bürger-UI: http://${CT_IP}:8081"
+
+t "bash -c mit -- -Trenner (\$0=--, Option in \$1)"
+seed_ct
+ec=$(run_installer_bash_c_dashdash); assert_exit 0 "$ec"
 assert_out "Status Mark-a-Spot"
 assert_out "Bürger-UI: http://${CT_IP}:8081"
 

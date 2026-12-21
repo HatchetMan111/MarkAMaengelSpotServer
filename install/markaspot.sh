@@ -363,12 +363,17 @@ parse_args() {
     # Argument nach dem Script-String mit $0, nicht $1 – die Option würde
     # still geschluckt. Fallback: startet $0 mit "-", ist es eine Option.
     local args=("$@")
-    if [[ "$0" == -* ]]; then
+    if [[ "$0" == "--" ]]; then
+        # `bash -c "$(wget ...)" -- --force`: bash setzt $0 auf "--" und die
+        # eigentlichen Optionen stehen in $1.. – "--" darf keine Option sein.
+        :
+    elif [[ "$0" == -* ]]; then
         args=("$0" "$@")
     fi
     local i=0
     while [[ $i -lt ${#args[@]} ]]; do
         case "${args[$i]}" in
+            --)             i=$((i+1)) ;;
             --id)           CT_ID="${args[$((i+1))]:-}"; i=$((i+2)) ;;
             --hostname)     CT_HOSTNAME="${args[$((i+1))]:-}"; i=$((i+2)) ;;
             --storage)      CT_STORAGE="${args[$((i+1))]:-}"; i=$((i+2)) ;;
