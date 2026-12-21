@@ -482,6 +482,9 @@ case "$sub" in
                     *"jsonapi_extras.jsonapi_resource_config"*)
                         echo "imported=1 node--page"
                         exit 0 ;;
+                    *"setPassword"*)
+                        echo "pw-ok"
+                        exit 0 ;;
                     *"php:eval"*)
                         echo "1"
                         exit 0 ;;
@@ -634,8 +637,8 @@ MARIADB_IMAGE=mariadb:11
 DRUPAL_IMAGE=markaspot/markaspot:sha-5430485213d89aba19f905d5ede50617f3ecb3b9-run-45030123653-1
 NGINX_IMAGE=markaspot/markaspot-nginx:sha-5430485213d89aba19f905d5ede50617f3ecb3b9-run-45030123653-1
 UI_IMAGE=markaspot/markaspot-ui-base:v2.0.1
-UI_PORT=8080
-BACKEND_PORT=8081
+UI_PORT=8081
+BACKEND_PORT=8080
 DB_NAME=drupal
 DB_USER=drupal
 DB_PASSWORD=fixeddbpass
@@ -714,7 +717,7 @@ t "\$0-Fallback (bash -c-Muster: Option als \$0)"
 seed_ct
 ec=$(run_installer_bash_c); assert_exit 0 "$ec"
 assert_out "Status Mark-a-Spot"
-assert_out "Bürger-UI: http://${CT_IP}:8080"
+assert_out "Bürger-UI: http://${CT_IP}:8081"
 
 # ════════════════ B. Template / Storage / CT-ID ════════════════
 t "CT-ID-Scan: 200-202 belegt → 203"
@@ -774,15 +777,16 @@ assert_out "Installer-Version: v1.0.0"
 assert_out "Container-IP: $CT_IP"
 assert_out "DNS im Container funktioniert (3x bestätigt)"
 assert_out "Template: debian-13-standard_13.6-1_amd64.tar.zst"
-assert_out "Bürger-UI:       http://${CT_IP}:8080"
-assert_out "Verwaltung/API:  http://${CT_IP}:8081"
+assert_out "Bürger-UI:       http://${CT_IP}:8081"
+assert_out "Verwaltung/API:  http://${CT_IP}:8080"
 assert_out "Compose-Services laufen (db, drupal, nginx, ui)"
 assert_out "Service markaspot läuft (systemctl is-active)"
-assert_out "Bürger-UI erreichbar: http://${CT_IP}:8080 (HTTP 200)"
-assert_out "Drupal-Backend erreichbar: http://${CT_IP}:8081 (nginx-health HTTP 200)"
+assert_out "Bürger-UI erreichbar: http://${CT_IP}:8081 (HTTP 200)"
+assert_out "Drupal-Backend erreichbar: http://${CT_IP}:8080 (nginx-health HTTP 200)"
 assert_out "Open311-API: services.json liefert Kategorien"
-assert_out "Drupal-Admin-Login erreichbar: http://${CT_IP}:8081/user/login"
+assert_out "Drupal-Admin-Login erreichbar: http://${CT_IP}:8080/user/login"
 assert_out "GeoReport-API mit API-Key: Meldungen abrufbar"
+assert_out "Admin-Passwort gesetzt und geprüft (pw-ok)"
 assert_out "JSON:API-Ressourcen nachgezogen: imported=1 node--page"
 assert_out "Setup abgeschlossen (Installer v1.0.0"
 
@@ -821,8 +825,8 @@ assert_fcontains "$ENV_PATH" "TRUSTED_HOSTS=${CT_IP},markaspot,localhost,127.0.0
 assert_fcontains "$ENV_PATH" "DRUPAL_IMAGE=markaspot/markaspot:sha-5430485"
 assert_fcontains "$ENV_PATH" "UI_IMAGE=markaspot/markaspot-ui-base:v2.0.1"
 assert_fcontains "$ENV_PATH" "CITY=Koln"
-assert_fcontains "$ENV_PATH" "UI_PORT=8080"
-assert_fcontains "$ENV_PATH" "BACKEND_PORT=8081"
+assert_fcontains "$ENV_PATH" "UI_PORT=8081"
+assert_fcontains "$ENV_PATH" "BACKEND_PORT=8080"
 if [[ $(stat -c '%a' "$ENV_PATH") == "600" ]]; then pass ".env chmod 600"; else fail ".env Rechte: $(stat -c '%a' "$ENV_PATH")"; fi
 assert_file "$SYNC_PATH"
 assert_file "$UNIT_PATH"
@@ -926,7 +930,7 @@ ec=$(run_installer --status); assert_exit 0 "$ec"
 assert_out "Status Mark-a-Spot"
 assert_out "Service:   markaspot läuft"
 assert_out "Stack:     db running drupal running nginx running ui running"
-assert_out "Bürger-UI: http://${CT_IP}:8080  (HTTP 200)"
+assert_out "Bürger-UI: http://${CT_IP}:8081  (HTTP 200)"
 assert_out "Open311:   services.json liefert Kategorien"
 
 t "Status (gestoppter CT)"

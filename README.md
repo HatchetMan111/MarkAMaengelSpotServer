@@ -29,7 +29,7 @@ Das Script:
   Reserve, sonst `dir`/`lvm`)
 - installiert Docker CE + eigenes Compose unter `/opt/markaspot` mit
   **4 Services**: `db` (MariaDB 11), `drupal` (Runtime-Image, PHP-FPM),
-  `nginx` (Runtime-Image, Port 8081→8080), `ui` (Nuxt-UI, Port 8080→3000);
+  `nginx` (Runtime-Image, Port 8080→8080), `ui` (Nuxt-UI, Port 8081→3000);
   DB/Ports bleiben intern, nur die beiden Web-Ports sind im LAN erreichbar
 - generiert `.env` mit Secrets (`DB_PASSWORD`, `DB_ROOT_PASSWORD`,
   `DRUPAL_HASH_SALT` (64 Zeichen), `GEOREPORT_API_KEY`, `DRUPAL_ADMIN_PASSWORD`)
@@ -48,8 +48,8 @@ Das Script:
 
 | Dienst | URL | Zweck |
 |---|---|---|
-| Bürger-UI | `http://<CT-IP>:8080` | Karte, Meldungen, Meldung erfassen (PWA) |
-| Verwaltung/API | `http://<CT-IP>:8081` | Drupal-Admin (`/user/login`), Open311-API (`/georeport/v2/…`) |
+| Verwaltung/API | `http://<CT-IP>:8080` | Drupal-Admin (`/user/login`), Open311-API (`/georeport/v2/…`) |
+| Bürger-UI | `http://<CT-IP>:8081` | Karte, Meldungen, Meldung erfassen (PWA) |
 
 Login: `admin` / generiertes Passwort (wird am Ende angezeigt und steht in
 `/opt/markaspot/.env` – nach dem ersten Login ändern). API-Key: `GEOREPORT_API_KEY`
@@ -60,7 +60,7 @@ in derselben `.env`.
 ```bash
 ... " --id 210 --memory 6144 --rootfs 16
 ... " --ip 192.168.1.50/24 --gateway 192.168.1.1     # statische IP (empfohlen)
-... " --port 8080 --backend-port 8081
+... " --port 8081 --backend-port 8080
 ... " --city "Köln" --country Germany --locale de_DE
 ... " --runtime-tag sha-<commit>-run-<id>-1          # Runtime-Pin überschreiben
 ... " --force                                         # bestehenden CT neu aufsetzen
@@ -103,6 +103,11 @@ bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO 
   scheitert. Außerdem liest die UI dort den API-Key nicht (start.sh schreibt
   nur `.ddev/.env`). Dieser Installer nutzt deshalb das Runtime-Image-Paar mit
   eigener Compose-Datei und selbst erzeugten Secrets.
+- **Backend-Port muss 8080 bleiben:** Der Runtime-nginx lauscht intern auf
+  8080 und meldet `X-Forwarded-Port: 8080` an Drupal; Drupal baut Absolute-
+  URLs und Login-Redirects damit. Bei einem anderen Host-Port (z. B. 8081)
+  zeigen Login-Weiterleitungen und JSON:API-Links auf den falschen Port.
+  Deshalb ist das Backend fest auf 8080 und die Bürger-UI auf 8081.
 - **Trusted Hosts / IP-Wechsel:** Drupal akzeptiert nur Hosts aus
   `TRUSTED_HOSTS` (= CT-IP, Hostname, localhost). Der Installer synchronisiert
   die IP beim Start; trotzdem eine **statische IP oder DHCP-Reservierung**
@@ -143,10 +148,14 @@ bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO 
 - **`Could not generate session cookie`:** Das Upstream-Hilfsskript
   `get-drupal-session.sh` ist DDEV-only (`drush` aus dem PATH); im Container
   wird es nur gewarnt und ist für den Betrieb nicht nötig.
-- **JSON:API `node--page`:** Im Docker-Installpfad fehlte nach `site:install`
-  die JSON:API-Ressource `node--page` (die UI-Startseite zeigte „Failed to load
-  content"). Der Installer zieht fehlende Ressourcen aus
-  `markaspot_nuxt/config/optional` nach dem Import nach (idempotent).
+- **JSON:API `node--page` & Profil-Hook:** Im Docker-Installpfad bricht der
+  Upstream-`install`-Hook des Profils mit „Nuxt JSON:API allowlist is
+  incomplete: node--page" ab (im `markaspot_install.log`), wodurch u. a. die
+  JSON:API-Ressource `node--page` fehlt (UI-Startseite zeigte „Failed to load
+  content") und das per `--account-pass` gesetzte Admin-Passwort nicht greift.
+  Der Installer zieht fehlende Ressourcen aus `markaspot_nuxt/config/optional`
+  nach und setzt das Admin-Passwort explizit auf den generierten Wert
+  (beides idempotent, mit `pw-ok`-Prüfung).
 
 ## Tests / Verifikation
 

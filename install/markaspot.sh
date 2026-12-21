@@ -18,14 +18,15 @@
 #  bewusst NICHT verwendet.
 #
 #  Ports im LAN:
-#    8080 = Bürger-UI (Nuxt, PWA)      – der Link für Bürger
-#    8081 = Drupal-Admin + Open311-API – Verwaltung/Backend
+#    8080 = Drupal-Admin + Open311-API – Verwaltung/Backend (Runtime-nginx
+#           lauscht intern auf 8080 und meldet genau diesen Port an Drupal)
+#    8081 = Bürger-UI (Nuxt, PWA)      – der Link für Bürger
 #
 #  Installation (auf dem Proxmox-Host als root):
 #    bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO - https://raw.githubusercontent.com/HatchetMan111/MarkASpot-Proxmox/main/install/markaspot.sh)"
 #
 #  Mit Optionen (direkt hinter dem schließenden Anführungszeichen):
-#    ... " --id 210 --memory 6144 --port 8080 --backend-port 8081
+#    ... " --id 210 --memory 6144 --port 8081 --backend-port 8080
 #    ... " --ip 192.168.1.50/24 --gateway 192.168.1.1
 #    ... " --city "Köln" --country Germany --locale de_DE
 #
@@ -68,8 +69,12 @@ CT_GATEWAY=""                  # nur bei statischer IP nötig, z. B. 192.168.1.1
 CT_PASSWORD=""                 # leer = automatisch generieren
 CT_SSHKEY=""                   # Pfad ODER URL zu einer Public-Key-Datei (optional)
 SSH_KEY_FILE=""                # aufgelöste Key-Datei für pct create
-UI_PORT=8080                   # Bürger-UI (Nuxt) im LAN
-BACKEND_PORT=8081              # Drupal-Admin + Open311-API im LAN
+BACKEND_PORT=8080              # Drupal-Admin + Open311-API im LAN (muss 8080
+                               # sein: der Runtime-nginx lauscht auf 8080 und
+                               # meldet X-Forwarded-Port 8080 an Drupal – mit
+                               # einem anderen Host-Port zeigten Absolute-URLs
+                               # und Login-Redirects auf den falschen Port)
+UI_PORT=8081                   # Bürger-UI (Nuxt) im LAN
 UI_PORT_SET=false
 BACKEND_PORT_SET=false
 
@@ -457,8 +462,10 @@ Optionen (hinter dem schließenden Anführungszeichen anhängen, z. B. ... " --i
   --gateway GW       Gateway für statische IP
   --password PW      Root-Passwort des Containers (Default: automatisch generiert)
   --sshkey PFAD      Public-Key-Datei oder URL – ssh-key-Login als root im CT
-  --port PORT        Bürger-UI-Port im LAN (Default: 8080)
-  --backend-port P   Drupal-Admin/API-Port im LAN (Default: 8081)
+  --port PORT        Bürger-UI-Port im LAN (Default: 8081)
+  --backend-port P   Drupal-Admin/API-Port im LAN (Default: 8080 – muss 8080
+                     bleiben, sonst zeigen Drupals Absolute-URLs/Login-Redirects
+                     auf den falschen Port; der Runtime-nginx lauscht auf 8080)
   --city NAME        Stadt für Karte/Geocoding/Profil (Default: Köln)
   --country NAME     Land für Geocoding (Default: Germany)
   --locale CODE      Locale für Profil/Sprache (Default: de_DE)
@@ -861,6 +868,25 @@ else
         die "Erstinstallation fehlgeschlagen (siehe Ausgabe/Log oben)."
     fi
     ok "start.sh -y abgeschlossen"
+
+    step "Admin-Passwort auf den Installer-Wert setzen (Upstream-Hook bricht vorher ab) ..."
+    ADMIN_PW="$(dotenv_get DRUPAL_ADMIN_PASSWORD)"
+    PW_OUT=$(docker compose exec -T -e ADMIN_PW="$ADMIN_PW" drupal php -d memory_limit=-1 ./vendor/bin/drush.php php:eval '
+$u = \Drupal\user\Entity\User::load(1);
+if ($u) {
+  $u->setPassword(getenv("ADMIN_PW"));
+  $u->save();
+  $u = \Drupal\user\Entity\User::load(1);
+  echo \Drupal::service("password")->check(getenv("ADMIN_PW"), $u->get("pass")->value) ? "pw-ok" : "pw-fail";
+} else {
+  echo "pw-fail";
+}
+' 2>/dev/null | tr -d '\r' || true)
+    if [[ "$PW_OUT" == "pw-ok" ]]; then
+        ok "Admin-Passwort gesetzt und geprüft (pw-ok)"
+    else
+        warn "Admin-Passwort-Prüfung meldete: ${PW_OUT:-keine Ausgabe}"
+    fi
 
     step "JSON:API-Ressourcen nachziehen (UI-Startseite braucht node--page) ..."
     JSONAPI_OUT=$(docker compose exec -T drupal php -d memory_limit=-1 ./vendor/bin/drush.php php:eval '
