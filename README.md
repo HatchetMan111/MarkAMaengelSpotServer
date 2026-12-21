@@ -132,6 +132,22 @@ bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO 
 - Keine pauschale Freigabe ins Internet; für öffentliche Bürger-Nutzung HTTPS,
   Datenschutz/Impressum und Moderation (opt-in Module) einplanen.
 
+## Hinweise zur Erstinstallation (Live-Erfahrung)
+
+- **Frische Installation hat 0 Meldungen:** Das Profil seedet Kategorien (11),
+  Status, Seiten und Gruppen, aber keine `service_request`-Inhalte. Die
+  `start.sh`-Smoke-Tests melden deshalb `GeoReport Requests: no requests
+  accessible` und `Database: no service requests found` – das ist Upstream-
+  Verhalten, kein Installationsfehler. Über die Bürger-UI (/report) oder die
+  Open311-API lassen sich sofort Meldungen anlegen.
+- **`Could not generate session cookie`:** Das Upstream-Hilfsskript
+  `get-drupal-session.sh` ist DDEV-only (`drush` aus dem PATH); im Container
+  wird es nur gewarnt und ist für den Betrieb nicht nötig.
+- **JSON:API `node--page`:** Im Docker-Installpfad fehlte nach `site:install`
+  die JSON:API-Ressource `node--page` (die UI-Startseite zeigte „Failed to load
+  content"). Der Installer zieht fehlende Ressourcen aus
+  `markaspot_nuxt/config/optional` nach dem Import nach (idempotent).
+
 ## Tests / Verifikation
 
 - Mock-Harness: `bash harness/run.sh` (Argumente, Storage-/Template-Wahl,
