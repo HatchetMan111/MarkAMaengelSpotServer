@@ -93,6 +93,160 @@ bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO 
 - `--status` zeigt Container-/Service-/Stack-Zustand und prüft die HTTP-Endpunkte.
 - `--uninstall` stoppt und löscht den Container (alle Daten weg).
 
+## Produktiv einrichten
+
+Der Installer liefert einen im LAN per HTTP erreichbaren Stack. Für den
+produktiven Betrieb kommen Domain + HTTPS, korrekte Trusted-Hosts/Proxy-
+Erkennung, Mailversand, Absicherung und Backups dazu. Die Beispiele nutzen
+`CT-ID 200` und `10.120.1.150` – bitte die Werte der eigenen Installation
+einsetzen.
+
+### 1. Reverse Proxy mit TLS (empfohlen: zwei Hostnamen)
+
+| Hostname (Beispiel) | Ziel | Zweck |
+|---|---|---|
+| `meldungen.stadt.example` | `http://<CT-IP>:8081` | Bürger-UI (PWA) |
+| `verwaltung.stadt.example` | `http://<CT-IP>:8080` | Drupal-Admin (`/user/login`), Open311-API |
+
+DNS für beide Hostnamen auf den Reverse Proxy zeigen lassen. Caddy-Beispiel
+(automatisches Let's-Encrypt-TLS, z. B. auf einem kleinen LXC/VM im LAN):
+
+```caddyfile
+meldungen.stadt.example {
+    reverse_proxy 10.120.1.150:8081
+}
+
+verwaltung.stadt.example {
+    reverse_proxy 10.120.1.150:8080
+}
+```
+
+Mit nginx analog `proxy_pass http://10.120.1.150:8081;` bzw. `:8080` und
+mindestens diesen Headern:
+
+```nginx
+proxy_set_header Host $host;
+proxy_set_header X-Forwarded-Proto https;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+```
+
+Die Ports 8080/8081 des CT sollten nur vom Reverse Proxy erreichbar sein
+(Firewall/Proxmox-Firewall); MariaDB bleibt ohnehin im internen Docker-Netz.
+
+### 2. `.env` im Container anpassen
+
+Im CT (`pct enter <CT-ID>`, dann `nano /opt/markaspot/.env`) ergänzen:
+
+```dotenv
+# Produktiv-Domains (werden an TRUSTED_HOSTS angehängt)
+EXTRA_TRUSTED_HOSTS=verwaltung.stadt.example,meldungen.stadt.example
+# Öffentlicher Host der Bürger-UI (wird als X-Forwarded-Host an Drupal geschickt)
+NUXT_CANONICAL_HOST=meldungen.stadt.example
+# Reverse-Proxy-IP(s) UND Docker-Netz der UI (siehe unten)
+MARKASPOT_TRUSTED_PROXY_CIDRS=192.168.178.10,172.18.0.0/16
+
+# Echter Mailversand (sonst Mailpit-Fallback, das im Stack nicht läuft)
+MARKASPOT_MAIL_MODE=production
+SMTP_HOST=smtp.stadt.example
+SMTP_PORT=587
+SMTP_FROM=markaspot@stadt.example
+SMTP_USER=markaspot@stadt.example
+SMTP_PASSWORD=<smtp-passwort>
+```
+
+- `EXTRA_TRUSTED_HOSTS`: `sync-env-ip.sh` (systemd `ExecStartPre`) baut
+  `TRUSTED_HOSTS` bei jedem Start aus CT-IP + Hostname + `localhost,127.0.0.1`
+  + diesen Extras neu. **`TRUSTED_HOSTS` selbst nicht manuell ändern** – es
+  wird beim nächsten Start überschrieben.
+- `NUXT_CANONICAL_HOST`: öffentlicher UI-Host; die Nuxt-UI sendet ihn als
+  `X-Forwarded-Host` an Drupal (sonst intern `nginx`).
+- `MARKASPOT_TRUSTED_PROXY_CIDRS`: Komma-getrennte IPs/CIDRs aller
+  TLS-Reverse-Proxys **plus** das Docker-Netz der UI-Container. Das Netz
+  ermitteln:
+  ```bash
+  pct exec <CT-ID> -- docker network inspect markaspot_internal \
+    --format '{{(index .IPAM.Config 0).Subnet}}'
+  ```
+  (typisch `172.18.0.0/16`). Nur dann akzeptiert der Runtime-nginx die
+  `X-Forwarded-*`-Header von Reverse Proxy und UI; sonst bleiben Redirects
+  und absolute URLs bei `http://` bzw. beim falschen Host.
+- `MARKASPOT_MAIL_MODE=production` + `SMTP_*`: nur mit exakt diesem Modus
+  nutzt der Container den angegebenen SMTP-Server (z. B. für Passwort-Reset
+  und Benachrichtigungen). Ohne ihn gilt der Mailpit-Fallback auf
+  `mailpit:1025`, das nicht Teil des Stacks ist → Mails kommen nicht an.
+
+Änderungen anwenden (`ExecStartPre` synchronisiert `TRUSTED_HOSTS`, Compose
+startet geänderte Container neu):
+
+```bash
+pct exec <CT-ID> -- systemctl restart markaspot
+```
+
+Prüfen:
+
+```bash
+pct exec <CT-ID> -- grep -E '^(TRUSTED_HOSTS|EXTRA_TRUSTED_HOSTS|MARKASPOT_TRUSTED_PROXY_CIDRS|NUXT_CANONICAL_HOST)=' /opt/markaspot/.env
+```
+
+Danach `https://verwaltung.stadt.example/user/login` und
+`https://meldungen.stadt.example` öffnen: Login/Redirects müssen auf
+`https://` bleiben, die UI muss Inhalte laden. Testweise eine Meldung anlegen
+und eine Passwort-Reset-Mail auslösen (SMTP prüfen).
+
+### 3. Absicherung
+
+- Admin-Passwort nach dem ersten Login in Drupal ändern; Root-Passwort im CT
+  per `passwd` ändern; `/opt/markaspot/.env` bleibt `chmod 600` (root).
+- Firewall: nur 80/443 des Reverse Proxys öffentlich; 8080/8081 nur für die
+  Proxy-IP. Wenn die Verwaltung nicht öffentlich sein soll, `verwaltung…`
+  per VPN/IP-Allowlist schützen oder am Proxy nur `/georeport/` nach außen
+  lassen und `/admin`/`/user` intern halten.
+- Open311-API-Key (`GEOREPORT_API_KEY` in `.env`) bei Verdacht oder
+  Personalwechsel rotieren, Stack neu starten und Clients aktualisieren.
+- Drupal-Benutzer auf nötige Rollen beschränken; Moderation/KI-Module
+  (`markaspot_vision`/`markaspot_ai`, opt-in) nur bei Bedarf aktivieren.
+- Rechtliches/Datenschutz: Impressum und Datenschutzerklärung als
+  Drupal-Seiten pflegen, Löschkonzept für Meldungen/Fotos festlegen,
+  Auftragsverarbeitung mit dem Hosting-Anbieter klären.
+
+### 4. Backups
+
+- **Empfohlen:** Proxmox-Backup (vzdump/PBS) des CT, z. B.:
+  ```bash
+  vzdump <CT-ID> --mode snapshot --compress zstd --storage <backup-storage>
+  ```
+  Enthält `/opt/markaspot/.env` und die Docker-Volumes (`db_data`,
+  `markaspot_files`, `markaspot_private`). Restore regelmäßig testen.
+- Optional logischer DB-Dump (auf dem PVE-Host):
+  ```bash
+  pct exec <CT-ID> -- sh -c 'set -a; . /opt/markaspot/.env; docker exec -e MYSQL_PWD="$DB_ROOT_PASSWORD" markaspot-db-1 mariadb-dump -uroot --single-transaction drupal' > markaspot-db.sql
+  ```
+- Vor jedem `--update` Backup/Snapshot anlegen. `--update` erhält `.env`,
+  Datenbank und Dateien; `pct destroy` löscht sie.
+
+### 5. Updates und Monitoring
+
+- **Update:** denselben Einzeiler mit `-- --update` ausführen (siehe oben);
+  vorher Backup, danach Health-Checks/Status prüfen.
+- **Status:** `... -- --status` über den Einzeiler.
+- **Logs:** `pct exec <CT-ID> -- journalctl -u markaspot -f` oder
+  `pct exec <CT-ID> -- docker compose --project-directory /opt/markaspot logs -f`.
+- **Health/Monitoring:** `http://<CT-IP>:8080/nginx-health` (Backend),
+  `http://<CT-IP>:8081/` (UI) von innen/Reverse Proxy überwachen; bei Bedarf
+  Uptime-Check auf die öffentlichen URLs setzen.
+- **Ressourcen:** Für produktiven Betrieb eher 4 vCPU / 6–8 GB RAM /
+  16–20 GB Disk einplanen (`... " --cores 4 --memory 8192 --rootfs 20`).
+
+### Go-Live-Checkliste
+
+1. Statische IP oder DHCP-Reservierung für den CT setzen (sonst URL-/Trusted-Host-Wechsel).
+2. Reverse Proxy, DNS und TLS für beide Hostnamen einrichten.
+3. `.env` setzen (`EXTRA_TRUSTED_HOSTS`, `NUXT_CANONICAL_HOST`, `MARKASPOT_TRUSTED_PROXY_CIDRS`, SMTP) und `systemctl restart markaspot`.
+4. Admin-/Root-Passwörter ändern, Firewall einschränken.
+5. Backup einrichten und Restore testen.
+6. Impressum/Datenschutz und ggf. Moderation in Drupal einrichten.
+7. Testmeldung über UI/Open311 anlegen; Mailversand (Passwort-Reset) prüfen.
+
 ## Bekannte Stolpersteine
 
 - **Docker-in-LXC:** braucht `nesting=1,keyctl=1` (setzt der Installer). Bei
@@ -119,11 +273,12 @@ bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO 
   Smoke-Tests; das dauert je nach Host einige Minuten – nicht abbrechen.
 - **Mail:** Der Runtime-Container nutzt standardmäßig den Mailpit-Fallback
   (`MARKASPOT_MAIL_MODE=mailpit` → Host `mailpit:1025`, nicht enthalten).
-  Für echten Mailversand SMTP/`MARKASPOT_MAIL_MODE=production` in der
-  Drupal-Umgebung konfigurieren (siehe Upstream `docs/runtime-images.md`).
-- **Reverse Proxy/TLS:** Für HTTPS davor `MARKASPOT_TRUSTED_PROXY_CIDRS` (CIDR
-  des Proxys) und `DRUPAL_TRUSTED_HOST` (Domain) in `/opt/markaspot/.env`
-  setzen; die UI-URLs in Drupal ggf. anpassen.
+  Für echten Mailversand siehe „Produktiv einrichten“ (`MARKASPOT_MAIL_MODE=production`,
+  `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_USER`, `SMTP_PASSWORD`).
+- **Reverse Proxy/TLS:** Nicht `TRUSTED_HOSTS` direkt bearbeiten – Domains in
+  `EXTRA_TRUSTED_HOSTS` eintragen; dazu `NUXT_CANONICAL_HOST` und
+  `MARKASPOT_TRUSTED_PROXY_CIDRS` (inkl. UI-Docker-Netz) wie unter
+  „Produktiv einrichten“ beschrieben setzen.
 - **KI-/Zusatzmodule:** `markaspot_vision`/`markaspot_ai` usw. sind opt-in
   (OPENAI_API_KEY bzw. `MARKASPOT_EXTRA_MODULES`); nicht Teil des Basis-Installs.
 

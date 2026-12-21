@@ -38,7 +38,7 @@
 set -Eeuo pipefail
 
 # ── Defaults ────────────────────────────────────────────────────────────────
-INSTALLER_VERSION="1.0.0"   # wird am Anfang ausgegeben – hilft bei Fehlersuche
+INSTALLER_VERSION="1.1.0"   # wird am Anfang ausgegeben – hilft bei Fehlersuche
 # shellcheck disable=SC2034  # Anzeigename (Doku/Konsistenz mit anderen Installern)
 APP_NAME="Mark-a-Spot"
 APP_SLUG="markaspot"
@@ -616,6 +616,13 @@ services:
       DRUPAL_TRUSTED_HOST: ${TRUSTED_HOSTS}
       FRONTEND_HOSTS: ${TRUSTED_HOSTS}
       GEOREPORT_API_KEY: ${GEOREPORT_API_KEY}
+      MARKASPOT_TRUSTED_PROXY_CIDRS: ${MARKASPOT_TRUSTED_PROXY_CIDRS:-}
+      MARKASPOT_MAIL_MODE: ${MARKASPOT_MAIL_MODE:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MARKASPOT_CRON_ENABLED: "true"
       MARKASPOT_CRON_INTERVAL: "900"
     volumes:
@@ -647,6 +654,7 @@ services:
       NUXT_API_BASE: "http://nginx:8080"
       NUXT_GEOREPORT_API_BASE: "http://nginx:8080"
       GEOREPORT_API_KEY: ${GEOREPORT_API_KEY}
+      NUXT_CANONICAL_HOST: ${NUXT_CANONICAL_HOST:-}
       NUXT_PUBLIC_JURISDICTION_ID: "${JURISDICTION_ID}"
       NUXT_JURISDICTION_ID: "${JURISDICTION_ID}"
     networks:
@@ -754,7 +762,8 @@ cd "$SELF_DIR"
 IP=$(ip -4 addr show eth0 scope global 2>/dev/null | awk '/inet /{print $2; exit}' | cut -d/ -f1 || true)
 [[ -n "$IP" ]] || { echo "markaspot-sync: keine globale IPv4 an eth0 – TRUSTED_HOSTS unverändert"; exit 0; }
 HOST=$(hostname 2>/dev/null || echo markaspot)
-WANT="${IP},${HOST},localhost,127.0.0.1"
+EXTRA=$(sed -n 's/^EXTRA_TRUSTED_HOSTS=//p' .env 2>/dev/null | head -1 || true)
+WANT="${IP},${HOST},localhost,127.0.0.1${EXTRA:+,$EXTRA}"
 CUR=$(sed -n 's/^TRUSTED_HOSTS=//p' .env 2>/dev/null | head -1 || true)
 if [[ "$CUR" == "$WANT" ]]; then
     echo "markaspot-sync: TRUSTED_HOSTS unverändert ($WANT)"

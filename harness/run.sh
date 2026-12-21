@@ -786,7 +786,7 @@ assert_fcontains "$HS/ct_200.create" "--rootfs local:12"
 t "Install End-to-End (nacktes Debian: curl + Docker bootstrappen)"
 reset_state
 ec=$(run_installer); assert_exit 0 "$ec"
-assert_out "Installer-Version: v1.0.0"
+assert_out "Installer-Version: v1.1.0"
 assert_out "Container-IP: $CT_IP"
 assert_out "DNS im Container funktioniert (3x bestätigt)"
 assert_out "Template: debian-13-standard_13.6-1_amd64.tar.zst"
@@ -801,7 +801,7 @@ assert_out "Drupal-Admin-Login erreichbar: http://${CT_IP}:8080/user/login"
 assert_out "GeoReport-API mit API-Key: Meldungen abrufbar"
 assert_out "Admin-Passwort gesetzt und geprüft (pw-ok)"
 assert_out "JSON:API-Ressourcen nachgezogen: imported=1 node--page"
-assert_out "Setup abgeschlossen (Installer v1.0.0"
+assert_out "Setup abgeschlossen (Installer v1.1.0"
 
 # pct create-Argumente
 assert_fcontains "$HS/ct_200.create" "--hostname markaspot"
@@ -829,6 +829,9 @@ assert_fcontains "$COMPOSE_PATH" "\${NGINX_IMAGE}"
 assert_fcontains "$COMPOSE_PATH" "name: markaspot"
 assert_no_fcontains "$COMPOSE_PATH" "3306:3306"
 assert_no_fcontains "$COMPOSE_PATH" "phpmyadmin"
+for k in MARKASPOT_TRUSTED_PROXY_CIDRS MARKASPOT_MAIL_MODE SMTP_HOST SMTP_PORT SMTP_FROM SMTP_USER SMTP_PASSWORD NUXT_CANONICAL_HOST; do
+    if /bin/grep -q "$k" "$COMPOSE_PATH"; then pass "Compose reicht $k durch"; else fail "Compose fehlt $k"; fi
+done
 assert_file "$ENV_PATH"
 for k in DB_PASSWORD DB_ROOT_PASSWORD DRUPAL_HASH_SALT GEOREPORT_API_KEY DRUPAL_ADMIN_PASSWORD UI_PORT BACKEND_PORT TRUSTED_HOSTS JURISDICTION_ID; do
     if /bin/grep -q "^$k=" "$ENV_PATH"; then pass ".env enthält $k"; else fail ".env fehlt $k"; fi
@@ -842,12 +845,25 @@ assert_fcontains "$ENV_PATH" "UI_PORT=8081"
 assert_fcontains "$ENV_PATH" "BACKEND_PORT=8080"
 if [[ $(stat -c '%a' "$ENV_PATH") == "600" ]]; then pass ".env chmod 600"; else fail ".env Rechte: $(stat -c '%a' "$ENV_PATH")"; fi
 assert_file "$SYNC_PATH"
+if /bin/grep -q 'EXTRA_TRUSTED_HOSTS' "$SYNC_PATH"; then pass "sync-env-ip.sh liest EXTRA_TRUSTED_HOSTS"; else fail "sync-env-ip.sh fehlt EXTRA_TRUSTED_HOSTS"; fi
 assert_file "$UNIT_PATH"
 assert_fcontains "$UNIT_PATH" "Restart=always"
 assert_fcontains "$UNIT_PATH" "ExecStartPre=/opt/markaspot/sync-env-ip.sh"
 assert_fcontains "$UNIT_PATH" "Wants=network-online.target"
 assert_fcontains "$HS/enabled_units" "markaspot"
 [[ -f "$HS/installed" ]] && pass "Installations-Marker gesetzt" || fail "Installations-Marker fehlt"
+
+t "sync-env-ip.sh übernimmt EXTRA_TRUSTED_HOSTS (Produktiv-Domains)"
+printf 'EXTRA_TRUSTED_HOSTS=verwaltung.example.de,meldungen.example.de\n' >> "$ENV_PATH"
+( unshare -rm env -i PATH="$HOSTBIN:/usr/sbin:/usr/bin:/sbin:/bin" \
+    HARNESS_STATE="$HS" MKROOT="$MK" HOME=/root TERM=dumb LANG=C.UTF-8 \
+    pct exec 200 -- /opt/markaspot/sync-env-ip.sh > "$CUR_DIR/out.log" 2>&1 )
+ec=$?
+assert_exit 0 "$ec"
+assert_fcontains "$ENV_PATH" "TRUSTED_HOSTS=${CT_IP},markaspot,localhost,127.0.0.1,verwaltung.example.de,meldungen.example.de"
+ec=$(run_installer --update); assert_exit 0 "$ec"
+assert_fcontains "$ENV_PATH" "EXTRA_TRUSTED_HOSTS=verwaltung.example.de,meldungen.example.de"
+assert_fcontains "$ENV_PATH" "TRUSTED_HOSTS=${CT_IP},markaspot,localhost,127.0.0.1,verwaltung.example.de,meldungen.example.de"
 
 t "Install mit Optionen (--id, --memory, --port, --backend-port, --city)"
 reset_state
