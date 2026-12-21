@@ -479,6 +479,9 @@ case "$sub" in
                         touch "$HS/installed"
                         echo "mock start.sh ok"
                         exit 0 ;;
+                    *"jsonapi_extras.jsonapi_resource_config"*)
+                        echo "imported=1 node--page"
+                        exit 0 ;;
                     *"php:eval"*)
                         echo "1"
                         exit 0 ;;
@@ -780,6 +783,7 @@ assert_out "Drupal-Backend erreichbar: http://${CT_IP}:8081 (nginx-health HTTP 2
 assert_out "Open311-API: services.json liefert Kategorien"
 assert_out "Drupal-Admin-Login erreichbar: http://${CT_IP}:8081/user/login"
 assert_out "GeoReport-API mit API-Key: Meldungen abrufbar"
+assert_out "JSON:API-Ressourcen nachgezogen: imported=1 node--page"
 assert_out "Setup abgeschlossen (Installer v1.0.0"
 
 # pct create-Argumente
@@ -816,7 +820,7 @@ assert_fcontains "$ENV_PATH" "JURISDICTION_ID=1"
 assert_fcontains "$ENV_PATH" "TRUSTED_HOSTS=${CT_IP},markaspot,localhost,127.0.0.1"
 assert_fcontains "$ENV_PATH" "DRUPAL_IMAGE=markaspot/markaspot:sha-5430485"
 assert_fcontains "$ENV_PATH" "UI_IMAGE=markaspot/markaspot-ui-base:v2.0.1"
-assert_fcontains "$ENV_PATH" "CITY=Köln"
+assert_fcontains "$ENV_PATH" "CITY=Koln"
 assert_fcontains "$ENV_PATH" "UI_PORT=8080"
 assert_fcontains "$ENV_PATH" "BACKEND_PORT=8081"
 if [[ $(stat -c '%a' "$ENV_PATH") == "600" ]]; then pass ".env chmod 600"; else fail ".env Rechte: $(stat -c '%a' "$ENV_PATH")"; fi
@@ -830,7 +834,7 @@ assert_fcontains "$HS/enabled_units" "markaspot"
 
 t "Install mit Optionen (--id, --memory, --port, --backend-port, --city)"
 reset_state
-ec=$(run_installer --id 222 --memory 6144 --rootfs 16 --port 9080 --backend-port 9081 --city "Bad Honnef" --country Germany --locale de_DE)
+ec=$(run_installer --id 222 --memory 6144 --rootfs 16 --port 9080 --backend-port 9081 --city "München" --country Germany --locale de_DE)
 assert_exit 0 "$ec"
 assert_fcontains "$HS/ct_222.create" "--memory 6144"
 assert_fcontains "$HS/ct_222.create" "--rootfs local:16"
@@ -838,7 +842,7 @@ assert_out "Bürger-UI:       http://${CT_IP}:9080"
 assert_out "Verwaltung/API:  http://${CT_IP}:9081"
 assert_fcontains "$ENV_PATH" "UI_PORT=9080"
 assert_fcontains "$ENV_PATH" "BACKEND_PORT=9081"
-assert_fcontains "$ENV_PATH" "CITY=Bad Honnef"
+assert_fcontains "$ENV_PATH" "CITY=München"
 
 t "DNS-Fallback (flaky) + dhclient-Hook"
 reset_state

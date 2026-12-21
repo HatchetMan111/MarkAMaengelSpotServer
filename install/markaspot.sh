@@ -75,7 +75,7 @@ BACKEND_PORT_SET=false
 
 # Erste Installation: Stadt für Karte/Geocoding/Profil (per --city etc. änderbar;
 # auf --update ohne Flag werden gespeicherte Werte NICHT überschrieben).
-CITY_DEFAULT="Köln"
+CITY_DEFAULT="Koln"
 COUNTRY_DEFAULT="Germany"
 LOCALE_DEFAULT="de_DE"
 CITY=""; CITY_SET=false
@@ -522,6 +522,12 @@ gen_hex() {
     fi
 }
 
+# Stadt/Land/Locale kommen base64-kodiert an (pct exec ersetzt sonst
+# Nicht-ASCII-Zeichen durch U+FFFD – Live-Grube Köln → K<FFFD><FFFD>ln).
+CITY_IN="$(printf '%s' "${CITY_IN_B64:-}" | base64 -d 2>/dev/null || true)"
+COUNTRY_IN="$(printf '%s' "${COUNTRY_IN_B64:-}" | base64 -d 2>/dev/null || true)"
+LOCALE_IN="$(printf '%s' "${LOCALE_IN_B64:-}" | base64 -d 2>/dev/null || true)"
+
 step "curl sicherstellen (nacktes Debian-Template hat KEIN curl)"
 if ! command -v curl >/dev/null 2>&1; then
     apt-get update -qq
@@ -856,6 +862,37 @@ else
     fi
     ok "start.sh -y abgeschlossen"
 
+    step "JSON:API-Ressourcen nachziehen (UI-Startseite braucht node--page) ..."
+    JSONAPI_OUT=$(docker compose exec -T drupal php -d memory_limit=-1 ./vendor/bin/drush.php php:eval '
+$module_path = \Drupal::service("extension.list.module")->getPath("markaspot_nuxt");
+$source = new \Drupal\Core\Config\FileStorage(DRUPAL_ROOT . "/" . $module_path . "/config/optional");
+$prefix = "jsonapi_extras.jsonapi_resource_config.";
+$active = \Drupal::service("config.storage");
+$module_handler = \Drupal::moduleHandler();
+$storage = \Drupal::entityTypeManager()->getStorage("jsonapi_resource_config");
+$imported = [];
+foreach ($source->listAll($prefix) as $name) {
+  if ($active->read($name) !== FALSE) { continue; }
+  $data = $source->read($name);
+  if ($data === FALSE) { continue; }
+  $ok = TRUE;
+  foreach (($data["dependencies"]["module"] ?? []) as $m) { if (!$module_handler->moduleExists($m)) { $ok = FALSE; break; } }
+  if ($ok) { foreach (($data["dependencies"]["config"] ?? []) as $c) { if ($active->read($c) === FALSE) { $ok = FALSE; break; } } }
+  if (!$ok) { continue; }
+  $id = substr($name, strlen($prefix));
+  try { $storage->create($data)->save(); $imported[] = $id; } catch (\Exception $e) {}
+}
+echo "imported=" . count($imported) . " " . implode(",", $imported);
+' 2>/dev/null | tr -d '\r' || true)
+    if [[ "$JSONAPI_OUT" == imported=0* ]]; then
+        ok "JSON:API-Ressourcen vollständig (${JSONAPI_OUT})"
+    elif [[ "$JSONAPI_OUT" == imported=* ]]; then
+        ok "JSON:API-Ressourcen nachgezogen: ${JSONAPI_OUT}"
+    else
+        warn "JSON:API-Ressourcen-Backfill unklar (${JSONAPI_OUT:-keine Ausgabe})"
+    fi
+    docker compose exec -T drupal php -d memory_limit=-1 ./vendor/bin/drush.php cr >/dev/null 2>&1 || true
+
     step "Jurisdiktion ermitteln (JURISDICTION_ID für die UI)"
     JUR_ID=$(docker compose exec -T drupal php -d memory_limit=-1 ./vendor/bin/drush.php php:eval '$s=\Drupal::entityTypeManager()->getStorage("group"); $ids=$s->getQuery()->accessCheck(FALSE)->condition("type","jur")->range(0,1)->execute(); echo $ids ? reset($ids) : "";' 2>/dev/null | tr -d '\r\n ' | tr -cd '0-9' || true)
     if [[ -n "$JUR_ID" ]]; then
@@ -935,13 +972,21 @@ run_inner_setup() {
     $COUNTRY_SET && apply_country=1
     $LOCALE_SET && apply_locale=1
 
+    # WICHTIG (Live-Grube 2026-12-21): `pct exec ... env NAME=<wert>` ersetzt
+    # Nicht-ASCII-Zeichen (z. B. Köln) durch U+FFFD – deshalb Stadt/Land/Locale
+    # base64-kodiert (reines ASCII) übergeben und im Container dekodieren.
+    local city_b64 country_b64 locale_b64
+    city_b64=$(printf '%s' "${CITY:-$CITY_DEFAULT}" | base64 | tr -d '\n')
+    country_b64=$(printf '%s' "${COUNTRY:-$COUNTRY_DEFAULT}" | base64 | tr -d '\n')
+    locale_b64=$(printf '%s' "${LOCALE:-$LOCALE_DEFAULT}" | base64 | tr -d '\n')
+
     pct exec "$ct_id" -- env \
         APP_DIR="$APP_DIR" UI_PORT="$UI_PORT" BACKEND_PORT="$BACKEND_PORT" \
         RUNTIME_TAG="$RUNTIME_TAG" RUNTIME_COMMIT="$RUNTIME_COMMIT" RUNTIME_DATE="$RUNTIME_DATE" \
         RUNTIME_REPO="${UPSTREAM_OWNER}/${UPSTREAM_REPO}" UI_IMAGE_TAG="$UI_IMAGE_TAG" \
         MARIADB_IMAGE="$MARIADB_IMAGE" INSTALLER_VERSION="$INSTALLER_VERSION" \
         INSTALL_MODE="$install_mode" HOST_DNS="${host_dns:-1.1.1.1}" \
-        CITY_IN="${CITY:-$CITY_DEFAULT}" COUNTRY_IN="${COUNTRY:-$COUNTRY_DEFAULT}" LOCALE_IN="${LOCALE:-$LOCALE_DEFAULT}" \
+        CITY_IN_B64="$city_b64" COUNTRY_IN_B64="$country_b64" LOCALE_IN_B64="$locale_b64" \
         APPLY_CITY="$apply_city" APPLY_COUNTRY="$apply_country" APPLY_LOCALE="$apply_locale" \
         APPLY_PORTS="$apply_ports" \
         bash -c 'set -o pipefail; bash /root/setup-inner.sh 2>&1 | tee /var/log/markaspot-setup.log'

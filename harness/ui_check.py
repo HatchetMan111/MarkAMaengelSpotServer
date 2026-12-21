@@ -47,8 +47,10 @@ CHECK_JS = r"""
 
   const visible = (el) => {
     const r = el.getBoundingClientRect();
-    if (r.width === 0 || r.height === 0) return false;
+    // sr-only/Skip-Links sind 1x1 px groß und absichtlich außerhalb (clip)
+    if (r.width <= 2 || r.height <= 2) return false;
     const cs = getComputedStyle(el);
+    if ((el.className || "").toString().includes("sr-only")) return false;
     return cs.visibility !== "hidden" && cs.display !== "none" && parseFloat(cs.opacity) > 0;
   };
 
@@ -164,7 +166,9 @@ def main() -> int:
         for href in page.eval_on_selector_all(
             "a[href]", "els => els.map(e => e.getAttribute('href'))"
         ):
-            if href and "report" in href.lower() and href not in report_urls:
+            if not href or href.startswith("#") or href.startswith("javascript:"):
+                continue
+            if "report" in href.lower() and href not in report_urls:
                 report_urls.append(href)
         if not report_urls:
             report_urls = ["/report"]
