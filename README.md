@@ -323,9 +323,14 @@ und eine Passwort-Reset-Mail auslösen (SMTP prüfen).
 ## Live-Test-Nachweis (2026-12-21)
 
 Getestet auf **ProxSmartHome** (Proxmox VE `9.1.1`, Kernel `6.17.2-2-pve`,
-Host `10.120.1.11`) mit dem **veröffentlichten Einzeiler** vom Stand `a7e98ad`
-(Raw-URL HTTP 200, Installer-sha256
-`1bd82b0286cfbdbb611924fa900e7442ef5ecb6e5844457b469609dd0c23fe8a`):
+Host `10.120.1.11`) mit dem **veröffentlichten Einzeiler**. Frischinstallation,
+Admin-Login, Mobil-Check, Reboot und erster Update-/Status-Lauf: Stand `a7e98ad`
+(v1.0.0, Raw-URL HTTP 200, Installer-sha256
+`1bd82b0286cfbdbb611924fa900e7442ef5ecb6e5844457b469609dd0c23fe8a`).
+Nach Ergänzung des Produktiv-Setups (`EXTRA_TRUSTED_HOSTS`, Proxy-/SMTP-Env-
+Durchreichung) Update und Status erneut über die Raw-URL: Stand `bc5bc4e`
+(v1.1.0, Installer-sha256
+`2e64a637963ab985174ab1da2859218649afd69ab7cd9c71a65c7b81a9882091`):
 
 | Schritt | Ergebnis |
 |---|---|
@@ -335,6 +340,7 @@ Host `10.120.1.11`) mit dem **veröffentlichten Einzeiler** vom Stand `a7e98ad`
 | Reboot (`pct reboot 200`) | `onboot: 1`; `systemctl is-active markaspot` = `active`; alle 4 Compose-Services `Up`/`healthy`; IP unverändert `10.120.1.150`; `.env`-sha256 unverändert (`b05db608…2616`); Backend `/nginx-health` und UI HTTP 200 |
 | Update über denselben Einzeiler (`-- --update`) | Exit 0; `✔ Drupal ist bereits installiert (bootstrap: Successful)` (kein Reinstall); `✔ Update abgeschlossen – Daten (MariaDB-Volume, Drupal-Dateien) blieben erhalten`; `.env`-sha256 unverändert; 4 `node--page`-Seiten weiter vorhanden; UI/Backend/API HTTP 200 |
 | Status über denselben Einzeiler (`--status`) | Exit 0; Service aktiv, Stack `db/drupal/nginx/ui running`, UI/Backend/`services.json` HTTP 200 |
+| Update/Env-Durchreichung (v1.1.0, `bc5bc4e`) | Exit 0; Drupal- und UI-Container mit neuer Compose-Datei neu erstellt, `.env`-sha256 unverändert (`b05db608…2616`), kein Reinstall; `MARKASPOT_TRUSTED_PROXY_CIDRS`/`MARKASPOT_MAIL_MODE`/`SMTP_*` kommen im Drupal-Container an, `NUXT_CANONICAL_HOST` in der UI; `sync-env-ip.sh` mit `EXTRA_TRUSTED_HOSTS` getestet (`TRUSTED_HOSTS=…,verwaltung.example.de,meldungen.example.de`); Endpunkte HTTP 200 |
 
 Hinweis zur Testumgebung: Der Host lief während des Tests unter hoher Last
 (Load ~20–25, viel I/O-Wait). Dadurch dauerten erste Kaltaufrufe von UI/API
